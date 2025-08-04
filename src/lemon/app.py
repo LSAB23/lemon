@@ -9,6 +9,9 @@ from toga.style.pack import COLUMN, ROW
 import asyncio
 from PIL import Image
 import numpy as np
+from datetime import datetime
+from toga.constants import WindowState
+
 
 
 
@@ -17,16 +20,19 @@ class lemon(toga.App):
         main_box = toga.Box(style=Pack(direction='column'))
 
         self.current_file = None
+        
 
         self.main_window = toga.MainWindow(title=self.formal_name)
         self.main_window.content = main_box
         self.main_window.show()
-        self.canvas = toga.Canvas(style=Pack(flex=1))
+        self.canvas = toga.Canvas(style=Pack(height=500, width=500), on_resize=self.on_resize)
         details = toga.Box()
+        resize_canvas = toga.Canvas(on_resize=self.on_resize)
 
 
         main_box.add(details)
         main_box.add(self.canvas)
+        main_box.add(resize_canvas)
 
         self.choose_file = toga.Button(text='Choose file', on_press=self.on_click_choose_file, style=Pack(margin=2))
         self.file_name = toga.Label(text='No current file', style=Pack(margin=10))
@@ -87,15 +93,25 @@ class lemon(toga.App):
                 _y+=1
             return draw_lst
 
-    async def render_image(self, canvas=None, x=0, y=0, _w:int=150,_h=120):
-        # if self.bounce():
-        #     return
+    def resize_img(self, img, draw_lst, _w, _h):
+        if not len(draw_lst) <= 22000:
+            _w-=10
+            _h-=10
+            img = img.resize((_w, _h))
+            data = np.asarray(img)
+            draw_lst = self.get_draw_lst(data)
+            return self.resize_img(img, draw_lst, _w, _h)
+        return draw_lst
+
+    async def render_image(self, canvas=None, x=0, y=0, _w:int=220,_h=200):
+        
         if not canvas:
             canvas = self.canvas
-
+        
         with Image.open(self.current_file) as img:
             if img.mode != 'RGB':
                 img = img.convert('RGB')
+
             img = img.resize((_w, _h))
             data = np.asarray(img)
             width, height = img.size
@@ -104,9 +120,10 @@ class lemon(toga.App):
             old_canvas = canvas
             canvas = toga.Canvas()
             
-            draw_lst = self.get_draw_lst(data)
+            
+            draw_lst = self.resize_img(img, self.get_draw_lst(data), _w, _h)
 
-
+            print(len(draw_lst))
             for _ in draw_lst:
                 color, x_x, y_y, w_w = _
                 color = rgb(*color)
@@ -115,12 +132,11 @@ class lemon(toga.App):
             
             con = canvas.context
             prev_con = 0
-            chunk_size = 8
+            chunk_size = 4
 
-            if len(con) <= 20000:
+            if len(con) <= 15000:
                 chunk_size = 2
-            elif 20000< len(con) <= 24000:
-                chunk_size = 3
+
             new_l = []
             lst = canvas.context
             for i in range(chunk_size):
@@ -139,6 +155,12 @@ class lemon(toga.App):
         self.canvas.context.drawing_objects.extend(chunk)
         self.canvas.redraw()
         await asyncio.sleep(0)
+
+    def on_resize(self, *args,**kwargs):
+        if self.main_window.state == WindowState.MAXIMIZED:
+            print(args, kwargs, 'resize', self.in_presentation_mode)
+    
+
 
 def main():
     return lemon('lemon', 'com.example', 'hello')
